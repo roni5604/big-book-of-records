@@ -18,7 +18,9 @@
 </head>
 <body>
 <canvas id="fx"></canvas>
-<div id="bgstars"></div>
+<canvas id="bgc"></canvas>
+<div id="bgstars"><i class="shoot"></i></div>
+<div id="beams"></div>
 <header id="top">
   <button class="ib" id="backBtn" aria-label="חזרה">›</button>
   <a class="brand" href="#/">ספר השיאים <b>הגדול</b></a>
@@ -28,11 +30,12 @@
 <nav id="tabs">
   <a href="#/" data-t="home"><i>🏠</i><span>בית</span></a>
   <a href="#/book" data-t="book"><i>📖</i><span>הספר</span></a>
-  <a href="#/play" data-t="play"><i>🎮</i><span>משחקים</span></a>
-  <a href="#/million" data-t="million"><i>💎</i><span>המיליון</span></a>
-  <a href="#/me" data-t="me"><i>🏆</i><span>ההישגים</span></a>
+  <a href="#/play" data-t="play" class="mid"><i>🎮</i><span>משחקים</span></a>
+  <a href="#/me" data-t="me"><i>🏆</i><span>הישגים</span></a>
+  <a href="#/set" data-t="set"><i>⚙️</i><span>הגדרות</span></a>
 </nav>
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script type="module" src="hero3d.js"></script>
 </body>
 </html>
