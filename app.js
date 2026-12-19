@@ -6,8 +6,10 @@ const CATS = window.CATS, RECS = [], BYN = {};
 CATS.forEach(c => c.recs.forEach(r => { r.cat = c; RECS.push(r); BYN[r.n] = r; }));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = n => Number(n).toLocaleString('en-US');
-const img = r => `img/${r.n}.${r.img === 2 ? 'svg' : 'jpg'}`;
-const bgs = r => `background-image:url(${img(r)})${r.img === 2 ? ';background-color:' + r.cat.l + ';background-size:contain;background-repeat:no-repeat' : ''}`;
+const img = r => r.img === 1 ? `img/${r.n}.jpg` : `th/cat-${r.cat.id}.jpg`;
+const bgs = r => `background-image:url(${img(r)})`;
+/* תמונה שהועלתה לתיקיית img בשם של מספר השיא נקלטת אוטומטית */
+RECS.forEach(r => { if (r.img !== 1) { const im = new Image(); im.onload = () => { r.img = 1; }; im.src = `img/${r.n}.jpg`; } });
 
 /* ---------- storage ---------- */
 const S = {
@@ -106,7 +108,7 @@ function makeQ(r, type, rnd) {
     if (r.cat.recs.filter(x => holder(x) === h).length > 1) return null;
     ans = r.t; wrong = sib.map(x => x.t).slice(0, 3); k = 'לאיזה שיא זה שייך?'; q = h;
   } else if (type === 'photo') {
-    if (!r.img) return null; ans = r.t; wrong = sib.map(x => x.t).slice(0, 3); k = 'איזה שיא בתמונה?'; q = 'זהו את השיא'; pic = img(r);
+    if (r.img !== 1) return null; ans = r.t; wrong = sib.map(x => x.t).slice(0, 3); k = 'איזה שיא בתמונה?'; q = 'זהו את השיא'; pic = img(r);
   }
   else if (type === 'fact') {
     if (!r.fact || r.fact.length < 25) return null; ans = r.t; wrong = sib.map(x => x.t).slice(0, 3); k = 'על איזה שיא מדובר?'; q = r.fact;
@@ -595,7 +597,7 @@ function vMem() {
 }
 
 function playMem(pairs, two, txt) {
-  gameMood = 'mem'; const pick = shuffle(RECS.filter(r => r.img)).slice(0, pairs), cards = shuffle([...pick.map(r => ({ r, x: 0 })), ...pick.map(r => ({ r, x: txt ? 1 : 0 }))]);
+  gameMood = 'mem'; const pick = shuffle(RECS.filter(r => r.img === 1)).slice(0, pairs), cards = shuffle([...pick.map(r => ({ r, x: 0 })), ...pick.map(r => ({ r, x: txt ? 1 : 0 }))]);
   let open = [], lock = false, moves = 0, found = 0, turn = 0; const sc = [0, 0], nm = S.get('duelNames', []), P = [nm[0] || 'שחקן 1', nm[1] || 'שחקן 2'];
   const hud = () => two ? `<div class="pl">${P.map((p, k) => `<div class="${k === turn ? 'on' : ''}">${AV[k]} ${esc(p)}<b>${sc[k]}</b></div>`).join('')}</div>` : `<div class="hud"><span class="pill">מהלכים <b>${moves}</b></span><span class="pill">זוגות <b>${found}/${pairs}</b></span></div>`;
   render(`<div id="mh">${hud()}</div><div class="mg">${cards.map((r, k) => `<button class="mc" data-k="${k}"><div class="bk">🏆</div>${r.x ? `<div class="fr tx">${esc(r.r.t)}</div>` : `<div class="fr" style="${bgs(r.r)}"></div>`}</button>`).join('')}</div><div id="mi" class="expl" style="display:none"></div>`, { game: true });
@@ -747,7 +749,7 @@ function vSet() {
 
 function vCred() {
   const nm = { cat: 'שער קטגוריה', game: 'משחק', hero: 'דף הבית', bg: 'רקע', win: 'מסך ניצחון', lose: 'מסך סיום' };
-  render(`<h2 class="t">📷 קרדיטים לתמונות</h2><p class="s">כל התמונות באתר ברישיון חופשי. הקשה על שורה פותחת את מקור התמונה.</p>${Object.entries(window.TH || {}).map(([k, v]) => `<a class="li" href="${esc(v.lk)}" target="_blank" rel="noopener"><div class="th" style="background-image:url(th/${k}.jpg)"></div><div class="tt"><b>${nm[k.split('-')[0]] || k} <small style="color:var(--mut);font-weight:400">${k}</small></b><span style="direction:ltr;display:block;text-align:right;font-size:12px">${esc(v.cr)}</span></div><em>‹</em></a>`).join('')}<div class="sec">תמונות השיאים</div>${RECS.filter(r => r.img === 1).map(r => `<a class="li" href="${esc(r.lk)}" target="_blank" rel="noopener"><div class="th" style="background-image:url(${img(r)})"></div><div class="tt"><b>${esc(r.t)}</b><span style="direction:ltr;display:block;text-align:right;font-size:12px">${esc(r.cr || 'Wikimedia Commons')}</span></div><em>‹</em></a>`).join('')}`, { tab: 'set' });
+  render(`<h2 class="t">📷 קרדיטים לתמונות</h2><p class="s">כל התמונות באתר ברישיון חופשי. הקשה על שורה פותחת את מקור התמונה.</p>${Object.entries(window.TH || {}).map(([k, v]) => `<a class="li" href="${esc(v.lk)}" target="_blank" rel="noopener"><div class="th" style="background-image:url(th/${k}.jpg)"></div><div class="tt"><b>${nm[k.split('-')[0]] || k} <small style="color:var(--mut);font-weight:400">${k}</small></b><span style="direction:ltr;display:block;text-align:right;font-size:12px">${esc(v.cr)}</span></div><em>‹</em></a>`).join('')}<div class="sec">תמונות השיאים</div>${RECS.filter(r => r.img === 1 && r.lk).map(r => `<a class="li" href="${esc(r.lk)}" target="_blank" rel="noopener"><div class="th" style="background-image:url(${img(r)})"></div><div class="tt"><b>${esc(r.t)}</b><span style="direction:ltr;display:block;text-align:right;font-size:12px">${esc(r.cr || 'Wikimedia Commons')}</span></div><em>‹</em></a>`).join('')}`, { tab: 'set' });
 }
 window.__t = { CFG, S, buildQuiz, makeQ, statOpts, RECS, rng };
 route();
