@@ -475,3 +475,28 @@ label.lb small{font-size:11.5px;opacity:.8}
 .cpick .chip:first-child{grid-column:auto}
 @media (max-height:720px){.cpick .chip{padding:6px 2px;font-size:11.5px}}
 @media (max-height:720px){.names .inp{height:38px}.fit{gap:6px}.fit .btn{min-height:50px}}
+
+/* ===== v9: locked page, no document scrolling ===== */
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:manipulation}
+#app{position:fixed;top:calc(54px + var(--safe-t));bottom:calc(86px + var(--safe-b));left:0;right:0;max-width:560px;margin:0 auto;padding:12px 14px 10px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+body.ingame #app{bottom:0;padding-bottom:calc(14px + var(--safe-b))}
+#app.fitv{overflow:hidden}
+#app.fitv .view{height:100%}
+.fit{height:100%;min-height:0}
+.story{height:calc(100% - 100px)}
+.book .ban{margin:-12px -14px 0}
+
+/* ===== v10: floating nav with sliding bubble ===== */
+#tabs{left:10px;right:10px;bottom:calc(8px + var(--safe-b));max-width:540px;margin:0 auto;padding:6px;border-radius:26px;border:1px solid #f1d27a33;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 12px 30px #000a,inset 0 1px 0 #fff2;align-items:stretch;justify-content:stretch;touch-action:none;direction:rtl}
+body.ingame #tabs{transform:translateY(170%)}
+#tabs a,#tabs a.mid{position:relative;top:auto;flex:1;max-width:none;height:auto;z-index:1;background:none!important;box-shadow:none!important;animation:none;padding:7px 0 5px;border-radius:20px;color:var(--mut);font-weight:500;transition:color .25s}
+#tabs a i,#tabs a.mid i{font-size:22px;filter:grayscale(.7) opacity(.75);transform:none;transition:transform .4s cubic-bezier(.3,1.7,.5,1),filter .25s}
+#tabs a.on,#tabs a.mid.on{color:#1a1300;font-weight:700}
+#tabs a.on i,#tabs a.mid.on i{transform:translateY(-2px) scale(1.25);filter:none}
+#tabs a:active i{transform:scale(.85)}#tabs a.mid:active{transform:none}
+#tabs .bub{position:absolute;top:6px;bottom:6px;left:0;right:auto;width:20%;border-radius:20px;background:linear-gradient(180deg,#fff3c4,#f1d27a 50%,#d9ad2f);box-shadow:0 3px 0 #8a6a10,0 0 22px #f1d27a88,inset 0 2px 0 #fffa;transition:transform .5s cubic-bezier(.3,1.45,.4,1),width .3s;z-index:0;will-change:transform}
+#tabs.drag .bub{transition:none;box-shadow:0 6px 0 #8a6a10,0 0 34px #f1d27a,inset 0 2px 0 #fffa}
+.view.vl{animation:vinL .42s cubic-bezier(.2,.9,.2,1) both}.view.vr{animation:vinR .42s cubic-bezier(.2,.9,.2,1) both}
+@keyframes vinL{from{opacity:0;transform:translateX(-46px) scale(.97)}}
+@keyframes vinR{from{opacity:0;transform:translateX(46px) scale(.97)}}
+@media (max-height:720px){.fit .ach i{font-size:18px}.fit .achs{gap:5px}.fit .sgrid div{padding:4px}.fit .sgrid b{font-size:17px}.fit #ai{min-height:0!important;padding:6px 10px!important;font-size:12.5px!important}.fit .lvl{padding:6px 10px}.fit .lvl .ring{width:40px;height:40px;font-size:17px}.sec small{display:none}}

@@ -326,10 +326,25 @@ function misModal() { const m = misState(); modal(`<h3>🎯 משימות היו�
 
 /* ---------- router ---------- */
 let cleanup = [];
+/* סרגל תחתון: בועה שמחליקה בין הלשוניות, אפשר גם לגרור אותה */
+const tabsEl = $('#tabs'), bub = document.createElement('div'); bub.className = 'bub'; tabsEl.prepend(bub);
+const TABS = $$('#tabs a'); let lastTi = 0, dragX = null, dragged = false, dragK = -1;
+function moveBub(i) { const a = TABS[i]; if (!a) return; bub.style.width = a.offsetWidth + 'px'; bub.style.transform = `translateX(${a.offsetLeft}px)`; }
+const nearTab = x => { let b = 0, d = 1e9; TABS.forEach((a, i) => { const r = a.getBoundingClientRect(), dd = Math.abs(x - (r.left + r.width / 2)); if (dd < d) { d = dd; b = i; } }); return b; };
+tabsEl.addEventListener('pointerdown', e => { dragX = e.clientX; dragged = false; dragK = -1; });
+addEventListener('pointermove', e => {
+  if (dragX == null) return; if (!dragged && Math.abs(e.clientX - dragX) > 10) { dragged = true; tabsEl.classList.add('drag'); }
+  if (!dragged) return; const r = tabsEl.getBoundingClientRect(), w = bub.offsetWidth; bub.style.transform = `translateX(${Math.max(4, Math.min(r.width - w - 4, e.clientX - r.left - w / 2))}px) scale(1.1)`;
+  const k = nearTab(e.clientX); if (k !== dragK) { dragK = k; TABS.forEach((a, i) => a.classList.toggle('on', i === k)); SFX.tick(); buzz(8); }
+});
+addEventListener('pointerup', e => { if (dragX == null) return; dragX = null; if (!dragged) return; tabsEl.classList.remove('drag'); const k = nearTab(e.clientX), h = TABS[k].getAttribute('href'); buzz(14); if (h === (location.hash || '#/')) moveBub(k); else location.hash = h; setTimeout(() => { dragged = false; }, 60); });
+tabsEl.addEventListener('click', e => { if (dragged) { e.preventDefault(); e.stopPropagation(); } }, true);
+addEventListener('resize', () => moveBub(lastTi));
 const later = (fn, ms) => { const t = setTimeout(fn, ms); cleanup.push(() => clearTimeout(t)); return t; };
 function render(html, { game = false, tab = '', mood = null } = {}) {
   setMood(mood || (game ? gameMood : 'base'));
-  app.innerHTML = `<div class="view">${html}</div>`; window.scrollTo(0, 0);
+  app.innerHTML = `<div class="view">${html}</div>`; app.scrollTop = 0; app.classList.toggle('fitv', !!$('.fit,.story', app));
+  const ti = TABS.findIndex(a => a.dataset.t === tab); if (ti >= 0) { if (ti !== lastTi) app.firstChild.classList.add(ti > lastTi ? 'vl' : 'vr'); lastTi = ti; moveBub(ti); }
   const rs = $('.res', app); if (rs) rs.style.setProperty('--ri', `url(th/${/😅|💪|⏱️/.test(html.slice(0, 400)) ? 'lose' : 'win'}.jpg)`);
   const bgn = $('.res .big', app); if (bgn) countUp(bgn);
   document.body.classList.toggle('ingame', game);
