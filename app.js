@@ -134,7 +134,8 @@ function makeQ(r, type, rnd) {
   return { k, q, pic, opts, a: opts.indexOf(ans), r: er || r, type };
 }
 function buildQuiz(n, { cat = 0, rnd = Math.random, types = ['holder', 'reverse', 'photo', 'stat', 'fact', 'year', 'odd', 'big', 'cat', 'country'], pool = null, skip = new Set() } = {}) {
-  const src = shuffle((pool || (cat ? CATS.find(c => c.id == cat).recs : RECS)).filter(r => !skip.has(r.n)), rnd), out = [];
+  const ids = [].concat(cat || []).map(Number).filter(Boolean);
+  const src = shuffle((pool || (ids.length ? RECS.filter(r => ids.includes(r.cat.id)) : RECS)).filter(r => !skip.has(r.n)), rnd), out = [];
   for (const r of src) {
     if (out.length >= n) break;
     for (const t of shuffle(types, rnd)) { const q = makeQ(r, t, rnd); if (q) { out.push(q); skip.add(r.n); break; } }
@@ -473,22 +474,24 @@ function showQ(box, q, { secs = 0, suspense = false, onAnswer }) {
     const hv = setInterval(() => { const l = secs - (Date.now() - t0) / 1000; if (done || l <= 0) { clearInterval(hv); document.body.classList.remove('hurry'); return; } if (l <= 5.2) { document.body.classList.add('hurry'); SFX.tick(); buzz(15); } }, 1000); cleanup.push(() => { clearInterval(hv); document.body.classList.remove('hurry'); }); }
   return { opts, finish };
 }
-const catChips = (sel) => `<div class="chips x" id="cc"><button class="chip ${!sel ? 'on' : ''}" data-c="0">🌟 הכול</button>${CATS.map(c => `<button class="chip ${sel == c.id ? 'on' : ''}" data-c="${c.id}">${c.em} ${esc(c.name.split(':')[0])}</button>`).join('')}</div>`;
+const SHORT = { 1: 'גוף האדם', 2: 'ספורט', 3: 'כדור הארץ', 4: 'חיות', 5: 'מבנים', 6: 'חלל ומדע', 7: 'תרבות', 8: 'אוכל', 9: 'ישראל', 10: 'הרפתקאות', 11: 'כסף', 12: 'מוזר וכיפי', 13: 'שיאי 2026' };
+const catChips = sel => { const s = [].concat(sel || []).filter(Boolean); return `<div class="cpick" id="cc"><button class="chip ${s.length ? '' : 'on'}" data-c="0">🌟 הכול</button>${CATS.map(c => `<button class="chip ${s.includes(c.id) ? 'on' : ''}" data-c="${c.id}">${c.em} ${SHORT[c.id]}</button>`).join('')}</div>`; };
+function bindCats(cb) { const bs = $$('#cc .chip'), all = bs[0]; bs.forEach(b => b.onclick = () => { if (b === all) bs.forEach(x => x.classList.toggle('on', x === all)); else { b.classList.toggle('on'); all.classList.toggle('on', !bs.some(x => x !== all && x.classList.contains('on'))); } cb(bs.filter(x => x !== all && x.classList.contains('on')).map(x => +x.dataset.c)); }); }
 function bindChips(id, cb) { $$('#' + id + ' .chip').forEach(b => b.onclick = () => { $$('#' + id + ' .chip').forEach(x => x.classList.remove('on')); b.classList.add('on'); cb(b.dataset); }); }
 
 /* ---------- solo ---------- */
 const QT = { all: ['holder', 'reverse', 'photo', 'stat', 'fact', 'year', 'odd', 'big', 'cat', 'country'], pic: ['photo'], num: ['stat', 'year', 'big'], who: ['holder', 'reverse', 'country'], brain: ['fact', 'odd', 'big', 'year', 'cat'] };
 function vSolo(cat) {
-  let c = +cat || 0, ty = 'all', n = CFG.n, secs = CFG.secs;
+  let c = +cat ? [+cat] : [], ty = 'all', n = CFG.n, secs = CFG.secs;
   const ch = (id, arr, cur) => `<div class="chips x" id="${id}">${arr.map(([v, l]) => `<button class="chip ${v === cur ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
   render(`<div class="fit"><div class="bh"><h2 class="t">⚡ טריוויה מהירה</h2><span>שיא: ${fmt(S.get('bestSolo', 0))}</span></div>
-   <label class="lb">נושא</label>${catChips(c)}
+   <label class="lb">נושאים <small>אפשר לבחור כמה</small></label>${catChips(c)}
    <label class="lb">סוג השאלות</label>${ch('ty', [['all', '🌟 הכול'], ['pic', '📷 תמונות'], ['num', '🔢 מספרים'], ['who', '🙋 מי ומה'], ['brain', '🧠 עובדות והשוואות']], ty)}
    <label class="lb">כמה שאלות?</label>${ch('nn', [[5, '5'], [10, '10'], [15, '15'], [20, '20']], n)}
    <label class="lb">זמן לשאלה</label>${ch('ss', [[10, '10 שנ׳'], [15, '15 שנ׳'], [20, '20 שנ׳'], [0, 'בלי שעון']], secs)}
-   <span class="grow"></span><p class="s" style="margin:0">תשובה מהירה שווה יותר. ב-10 שאלות, 15 שניות והכול אפשר לאתגר חבר בקישור.</p>
+   <span class="grow"></span>
    <button class="btn blue" id="go"><span class="e">🚀</span>יאללה, מתחילים</button></div>`, { tab: 'play', mood: 'solo' });
-  bindChips('cc', d => c = +d.c); bindChips('ty', d => ty = d.v); bindChips('nn', d => n = +d.v); bindChips('ss', d => secs = +d.v);
+  bindCats(v => c = v); bindChips('ty', d => ty = d.v); bindChips('nn', d => n = +d.v); bindChips('ss', d => secs = +d.v);
   $('#go').onclick = () => countdown(() => playSolo(newSeed(), c, null, { n, secs, ty }));
 }
 
@@ -520,7 +523,7 @@ function playSolo(seed, cat, rival, o = { n: 10, secs: 15, ty: 'all' }) {
      <button class="btn blue" id="again"><span class="e">🔁</span>משחק חדש</button><a class="btn ghost" href="#/play">🎮 לכל המשחקים</a></div></div>`, { game: true });
     if (good || (rival && score > rival.s)) { confetti(); SFX.win(); fireworks(); }
     $('#again').onclick = () => playSolo(newSeed(), cat, null, o);
-    if (std) $('#ch').onclick = () => { const nm = ($('#nm').value.trim() || 'חבר').replace(/\//g, ''); S.set('name', nm); share(`${nm} השיג/ה ${fmt(score)} נקודות בטריוויית השיאים. נראה אותך מנצח/ת!`, baseUrl() + '#/c/' + seed + '/' + cat + '/' + score + '/' + encodeURIComponent(nm)); };
+    if (std) $('#ch').onclick = () => { const nm = ($('#nm').value.trim() || 'חבר').replace(/\//g, ''); S.set('name', nm); share(`${nm} השיג/ה ${fmt(score)} נקודות בטריוויית השיאים. נראה אותך מנצח/ת!`, baseUrl() + '#/c/' + seed + '/' + ([].concat(cat).join('-') || 0) + '/' + score + '/' + encodeURIComponent(nm)); };
   };
   next();
 }
@@ -528,7 +531,7 @@ function vChallenge(seed, cat, s, n) {
   seed = +seed; s = +s || 0; n = (n || 'חבר').slice(0, 14);
   if (!seed) return vHome();
   render(`<div class="handoff"><div class="av">🥊</div><h2>קיבלת אתגר!</h2><p class="s" style="font-size:17px"><b style="color:#fff">${esc(n)}</b> השיג/ה <b style="color:var(--gold)">${fmt(s)}</b> נקודות.<br>אותן 10 שאלות מחכות לך. אפשר לנצח?</p><button class="btn pink" id="go"><span class="e">⚔️</span>מקבלים את האתגר</button></div>`, { game: true, mood: 'duel' });
-  $('#go').onclick = () => countdown(() => playSolo(seed, +cat || 0, { n, s }));
+  $('#go').onclick = () => countdown(() => playSolo(seed, String(cat || '').split('-').map(Number).filter(Boolean), { n, s }));
 }
 
 /* ---------- daily challenge ---------- */
@@ -618,16 +621,16 @@ function playMem(pairs, two, txt) {
 /* ---------- duel ---------- */
 const AV = ['🦁', '🦊', '🐼', '🦄'];
 function vDuel() {
-  let n = S.get('duelN', 2), rounds = 5, cat = 0; const names = S.get('duelNames', ['', '', '', '']);
+  let n = S.get('duelN', 2), rounds = 5, cat = []; const names = S.get('duelNames', ['', '', '', '']);
   const draw = () => {
     render(`<div class="fit"><div class="bh"><h2 class="t">⚔️ דו-קרב</h2><span>מעבירים את הטלפון מיד ליד</span></div>
      <label class="lb">כמה שחקנים?</label><div class="chips x" id="np">${[2, 3, 4].map(k => `<button class="chip ${k === n ? 'on' : ''}" data-n="${k}">${k} שחקנים</button>`).join('')}</div>
      <label class="lb">שמות</label><div class="names">${Array.from({ length: n }, (_, k) => `<input class="inp nm" maxlength="12" placeholder="${AV[k]} שחקן ${k + 1}" value="${esc(names[k] || '')}">`).join('')}</div>
      <label class="lb">כמה סיבובים?</label><div class="chips x" id="rd">${[3, 5, 8, 12].map(k => `<button class="chip ${k === rounds ? 'on' : ''}" data-r="${k}">${k} סיבובים</button>`).join('')}</div>
-     <label class="lb">נושא</label>${catChips(cat)}
+     <label class="lb">נושאים <small>אפשר לבחור כמה</small></label>${catChips(cat)}
      <span class="grow"></span><button class="btn pink" id="go"><span class="e">⚔️</span>לקרב!</button></div>`, { tab: 'play', mood: 'duel' });
     const save = () => $$('.nm').forEach((x, k) => names[k] = x.value.trim());
-    bindChips('np', d => { save(); n = +d.n; draw(); }); bindChips('rd', d => rounds = +d.r); bindChips('cc', d => cat = +d.c);
+    bindChips('np', d => { save(); n = +d.n; draw(); }); bindChips('rd', d => rounds = +d.r); bindCats(v => cat = v);
     $('#go').onclick = () => { save(); S.set('duelNames', names); S.set('duelN', n); playDuel(Array.from({ length: n }, (_, k) => ({ name: names[k] || 'שחקן ' + (k + 1), av: AV[k], score: 0, right: 0 })), rounds, cat); };
   };
   draw();
