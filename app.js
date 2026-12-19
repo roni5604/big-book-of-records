@@ -88,9 +88,10 @@ function statOpts(r, rnd) {
   }
   return out.size === 3 ? [...out] : null;
 }
+const UNIT = r => { const m = r.st.match(/^(?:כ-|יותר מ-|מעל )?(\d[\d,]*(?:\.\d+)?) (מטר|ס״מ|ק״מ|ק״ג|קמ״ש|שנה|טון)$/); return m ? { v: parseFloat(m[1].replace(/,/g, '')), u: m[2] } : null; };
 function makeQ(r, type, rnd) {
   const sib = shuffle(r.cat.recs.filter(x => x.n !== r.n), rnd);
-  let q, ans, wrong, k, pic = null;
+  let q, ans, wrong, k, pic = null, er = null;
   if (type === 'stat') {
     if (NOSTAT.has(r.n)) return null; wrong = statOpts(r, rnd); if (!wrong) return null;
     k = 'מה השיא?'; q = r.t; ans = r.st;
@@ -105,11 +106,28 @@ function makeQ(r, type, rnd) {
   } else if (type === 'photo') {
     if (!r.img) return null; ans = r.t; wrong = sib.map(x => x.t).slice(0, 3); k = 'איזה שיא בתמונה?'; q = 'זהו את השיא'; pic = img(r);
   }
+  else if (type === 'fact') {
+    if (!r.fact || r.fact.length < 25) return null; ans = r.t; wrong = sib.map(x => x.t).slice(0, 3); k = 'על איזה שיא מדובר?'; q = r.fact;
+  } else if (type === 'year') {
+    const ys = r.sub.match(/\b(1[5-9]\d\d|20[0-2]\d)\b/g); if (!ys || ys.length !== 1 || /–|מאז|נכון/.test(r.sub) || r.t.includes(ys[0]) || r.cat.id === 13) return null;
+    const y = +ys[0], c = [-12, -7, -4, -2, 2, 3, 5, 9].map(d => y + d).filter(v => v <= 2026).map(String);
+    ans = String(y); wrong = shuffle(c, rnd).slice(0, 3); k = 'באיזו שנה?'; q = r.t + ' · ' + holder(r);
+  } else if (type === 'odd') {
+    if ([9, 12, 13].includes(r.cat.id)) return null;
+    er = shuffle(RECS.filter(x => x.cat.id !== r.cat.id && ![9, 12, 13].includes(x.cat.id)), rnd)[0];
+    ans = er.t; wrong = [r.t, ...sib.slice(0, 2).map(x => x.t)]; k = 'מי לא שייך?'; q = 'איזה שיא לא שייך לקטגוריה "' + r.cat.name + '"?';
+  } else if (type === 'big') {
+    const u = UNIT(r); if (!u) return null;
+    const o = []; for (const x of shuffle(RECS, rnd)) { const ux = UNIT(x); if (x.n !== r.n && ux && ux.u === u.u && ux.v !== u.v && !o.some(z => UNIT(z).v === ux.v)) o.push(x); if (o.length === 3) break; }
+    if (o.length < 3) return null; const all = [r, ...o].sort((a, b) => UNIT(b).v - UNIT(a).v);
+    er = all[0]; ans = er.t; wrong = all.slice(1).map(x => x.t); k = 'מי הכי גדול?'; q = 'לאיזה מהשיאים המספר הגבוה ביותר, ב' + u.u + '?';
+  }
   if (!wrong || wrong.length < 3) return null;
   const opts = shuffle([ans, ...wrong], rnd);
-  return { k, q, pic, opts, a: opts.indexOf(ans), r, type };
+  if (new Set(opts).size < 4) return null;
+  return { k, q, pic, opts, a: opts.indexOf(ans), r: er || r, type };
 }
-function buildQuiz(n, { cat = 0, rnd = Math.random, types = ['holder', 'reverse', 'photo', 'stat'], pool = null, skip = new Set() } = {}) {
+function buildQuiz(n, { cat = 0, rnd = Math.random, types = ['holder', 'reverse', 'photo', 'stat', 'fact', 'year', 'odd', 'big'], pool = null, skip = new Set() } = {}) {
   const src = shuffle((pool || (cat ? CATS.find(c => c.id == cat).recs : RECS)).filter(r => !skip.has(r.n)), rnd), out = [];
   for (const r of src) {
     if (out.length >= n) break;
@@ -165,7 +183,7 @@ function setMood(m) {
 function applyCfg() {
   const t = THEMES[CFG.theme] || THEMES.gold;
   document.documentElement.style.setProperty('--bg', t.bg); document.documentElement.dataset.theme = CFG.theme;
-  document.body.classList.toggle('big', !!CFG.big);
+  document.body.classList.toggle('big', !!CFG.big); document.documentElement.style.setProperty('--bgim', `url(th/bg-${CFG.theme}.jpg)`);
   const mt = $('meta[name=theme-color]'); if (mt) mt.content = t.bg;
 }
 function bgFrame(ts) {
@@ -219,19 +237,18 @@ function checkAch() {
 function addXP(n) { const b = xpInfo().lv; S.inc('xp', n); const a = xpInfo(); if (a.lv > b) { toast('⬆️ עליתם לרמה ' + a.lv + ': ' + a.name); confetti(90); } checkAch(); }
 const lvlCard = () => { const x = xpInfo(); return `<a class="card lvl" href="#/me"><div class="ring">${x.lv}</div><div class="in"><b>רמה ${x.lv} · ${x.name}</b><small>עוד ${x.left} נק׳ ניסיון</small><div class="bar"><i style="width:${Math.max(4, x.p * 100)}%"></i></div></div></a>`; };
 const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
-const tile = (href, em, t, s, cols, bd = '', cls = '') => `<a class="tile ${cls}" href="${href}" style="--t1:${cols[0]};--t2:${cols[1]};--t3:${cols[2]}">${bd ? `<span class="bd">${bd}</span>` : ''}<span class="em">${em}</span><b>${t}</b><small>${s}</small></a>`;
+const tile = (href, em, t, s, cols, bd = '', cls = '', im = '') => `<a class="tile ${cls}" href="${href}" style="--t1:${cols[0]};--t2:${cols[1]};--t3:${cols[2]}${im ? `;--im:url(th/${im}.jpg)` : ''}">${bd ? `<span class="bd">${bd}</span>` : ''}<span class="em">${em}</span><b>${t}</b><small>${s}</small></a>`;
 const TC = { mil: ['#ffd96b', '#d99a1a', '#8a5c00'], duel: ['#ff7ab8', '#c2337a', '#74123f'], solo: ['#6b8cff', '#3048d0', '#17267a'], tf: ['#4fd98c', '#178a4e', '#0c4d2b'], mem: ['#b79cff', '#6d3fe0', '#33177a'], daily: ['#ffb86b', '#e06a10', '#8a3a00'], book: ['#5fd4e0', '#0e8aa0', '#07505e'] };
-function gameTiles() {
-  const dd = S.get('daily', {}), done = dd.date === today();
-  return tile('#/million', '💎', 'מי רוצה להיות שיאן?', '15 שאלות בדרך למיליון', TC.mil, S.get('bestMil', 0) ? 'שיא ' + fmt(S.get('bestMil', 0)) : '', 'wide') +
-    tile('#/daily', '📅', 'האתגר היומי', done ? 'הושלם, חוזרים מחר' : '5 שאלות חדשות כל יום', TC.daily, S.get('dStreak', 0) ? '🔥 ' + S.get('dStreak', 0) : (done ? '✓' : 'חדש')) +
-    tile('#/duel', '⚔️', 'דו-קרב', '2 עד 4 שחקנים', TC.duel) +
-    tile('#/solo', '⚡', 'טריוויה מהירה', 'נגד השעון', TC.solo, S.get('bestSolo', 0) ? fmt(S.get('bestSolo', 0)) : '') +
-    tile('#/tf', '✅', 'נכון או לא?', '60 שניות של בליץ', TC.tf, S.get('bestTF', 0) ? 'שיא ' + S.get('bestTF', 0) : '') +
-    tile('#/mem', '🧩', 'זיכרון', 'לבד או בזוג', TC.mem) +
-    tile('#/book', '📖', 'הספר המלא', S.get('read', []).length + '/' + RECS.length + ' נקראו', TC.book);
+function gameTiles(compact) {
+  const dd = S.get('daily', {}), done = dd.date === today(), s = t => compact ? '' : t;
+  return tile('#/million', '💎', 'מי רוצה להיות שיאן?', '15 שאלות בדרך למיליון', TC.mil, S.get('bestMil', 0) ? 'שיא ' + fmt(S.get('bestMil', 0)) : '', 'wide', 'game-million') +
+    tile('#/daily', '📅', 'האתגר היומי', s(done ? 'הושלם, חוזרים מחר' : '5 שאלות חדשות כל יום'), TC.daily, S.get('dStreak', 0) ? '🔥 ' + S.get('dStreak', 0) : (done ? '✓' : 'חדש'), '', 'game-daily') +
+    tile('#/duel', '⚔️', 'דו-קרב', s('2 עד 4 שחקנים'), TC.duel, '', '', 'game-duel') +
+    tile('#/solo', '⚡', 'טריוויה מהירה', s('נגד השעון'), TC.solo, S.get('bestSolo', 0) ? fmt(S.get('bestSolo', 0)) : '', '', 'game-solo') +
+    tile('#/tf', '✅', 'נכון או לא?', s('60 שניות של בליץ'), TC.tf, S.get('bestTF', 0) ? 'שיא ' + S.get('bestTF', 0) : '', '', 'game-tf') +
+    tile('#/mem', '🧩', 'זיכרון', s('לבד או בזוג'), TC.mem, '', '', 'game-memory') +
+    tile('#/book', '📖', 'הספר המלא', s(S.get('read', []).length + '/' + RECS.length + ' נקראו'), TC.book, '', '', 'cat-3');
 }
-
 
 /* ---------- router ---------- */
 let cleanup = [];
@@ -239,6 +256,7 @@ const later = (fn, ms) => { const t = setTimeout(fn, ms); cleanup.push(() => cle
 function render(html, { game = false, tab = '', mood = null } = {}) {
   setMood(mood || (game ? gameMood : 'base'));
   app.innerHTML = `<div class="view">${html}</div>`; window.scrollTo(0, 0);
+  const rs = $('.res', app); if (rs) rs.style.setProperty('--ri', `url(th/${/😅|💪|⏱️/.test(html.slice(0, 400)) ? 'lose' : 'win'}.jpg)`);
   document.body.classList.toggle('ingame', game);
   $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
   $('#backBtn').classList.toggle('hide', location.hash === '' || location.hash === '#/');
@@ -246,7 +264,7 @@ function render(html, { game = false, tab = '', mood = null } = {}) {
 function route() {
   cleanup.forEach(f => { try { f(); } catch (e) {} }); cleanup = []; parts = [];
   const p = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/');
-  const R = { '': vHome, book: vBook, cat: vCat, rec: vRec, play: vPlay, solo: vSolo, duel: vDuel, million: vMillion, me: vMe, c: vChallenge, fav: vFav, set: vSet, daily: vDaily, tf: vTF, mem: vMem };
+  const R = { '': vHome, book: vBook, cat: vCat, rec: vRec, play: vPlay, solo: vSolo, duel: vDuel, million: vMillion, me: vMe, c: vChallenge, fav: vFav, cred: vCred, set: vSet, daily: vDaily, tf: vTF, mem: vMem };
   (R[p[0]] || vHome)(...p.slice(1));
 }
 addEventListener('hashchange', route);
@@ -259,16 +277,13 @@ const go = h => { location.hash = h; };
 /* ---------- home ---------- */
 function vHome() {
   const cube = [29, 65, 45, 68, 139, 43, 59, 75, 34, 1].map(n => BYN[n]).filter(r => r && r.img).slice(0, 6);
-  const day = RECS[Math.floor(Date.now() / 864e5) % RECS.length], last = BYN[S.get('last', 0)];
-  render(`${lvlCard()}
-  <div class="hero"><h1><span>ברוכים הבאים אל</span>ספר השיאים הגדול</h1>
+  const day = RECS[Math.floor(Date.now() / 864e5) % RECS.length];
+  render(`<div class="fit home">${lvlCard()}
+  <div class="hero"><h1>ספר השיאים הגדול</h1>
     <div class="scene" id="scene"><div class="glow"></div><div class="ringo"></div><div class="ringo b"></div><div class="cube">${cube.map(r => `<div style="background-image:url(${img(r)})"></div>`).join('')}</div></div>
   </div>
-  <div class="tiles stag">${gameTiles()}</div>
-  <div class="sec">⭐ השיא היומי</div>${liRec(day)}
-  ${last ? `<div class="sec">📍 ממשיכים לקרוא</div>${liRec(last)}` : ''}
-  <button class="btn ghost" id="rnd" style="margin-top:8px">🎲 הפתיעו אותי בשיא אקראי</button>`, { tab: 'home' });
-  $('#rnd').onclick = () => go('#/rec/' + RECS[Math.floor(Math.random() * RECS.length)].n);
+  <a class="strip" href="#/rec/${day.n}"><span>⭐ השיא היומי</span><b>${esc(day.t)}</b><em>‹</em></a>
+  <div class="tiles c3">${gameTiles(true)}</div></div>`, { tab: 'home' });
   window.__hero = { el: $('#scene'), imgs: cube.map(img) }; if (window.hero3d) window.hero3d(window.__hero.el, window.__hero.imgs);
 }
 
@@ -276,21 +291,24 @@ function vHome() {
 const isRead = n => S.get('read', []).includes(+n);
 function liRec(r) { return `<a class="li" href="#/rec/${r.n}">${isRead(r.n) ? '<span class="ck">✓</span>' : ''}<div class="th" style="${r.img ? `background-image:url(${img(r)})` : `background:linear-gradient(135deg,${r.cat.c},${r.cat.d})`}">${r.img ? '' : r.cat.em}</div><div class="tt"><b>${esc(r.t)}</b><span>${esc(r.st)}</span></div><em>‹</em></a>`; }
 function vBook() {
-  const rd = S.get('read', []);
-  render(`<h2 class="t">📖 הספר המלא</h2><p class="s">${RECS.length} שיאים ב-${CATS.length} קטגוריות. קראתם ${rd.length} מהם.</p>
-  <div class="bar" style="margin:-6px 0 14px"><i style="width:${Math.max(2, rd.length / RECS.length * 100)}%"></i></div>
-  <input class="search" id="q" type="search" placeholder="🔍 חיפוש: אוורסט, בולט, פיצה…" autocomplete="off">
+  const rd = S.get('read', []), last = BYN[S.get('last', 0)];
+  render(`<div class="fit book"><div class="bh"><h2 class="t">📖 הספר המלא</h2><span>${rd.length}/${RECS.length} נקראו</span></div>
+  <div class="bar"><i style="width:${Math.max(2, rd.length / RECS.length * 100)}%"></i></div>
+  <div class="srow"><input class="search" id="q" type="search" placeholder="🔍 חיפוש שיא…" autocomplete="off"><button class="ib" id="rnd" aria-label="שיא אקראי">🎲</button>${last ? `<a class="ib" href="#/rec/${last.n}" aria-label="המשך קריאה">📍</a>` : ''}</div>
   <div id="res"></div>
-  <div class="grid2 stag" id="grid">${CATS.map(c => { const p = c.recs.find(r => r.img), k = c.recs.filter(r => rd.includes(r.n)).length; return `<a class="cat" href="#/cat/${c.id}" style="--cd:${c.d};background:linear-gradient(135deg,${c.c},${c.d})">${p ? `<div class="bg" style="background-image:url(${img(p)})"></div>` : ''}<div class="em">${c.em}</div><h3>${esc(c.name)}</h3><small>${k}/${c.recs.length} נקראו</small><div class="pg"><i style="width:${k / c.recs.length * 100}%"></i></div></a>`; }).join('')}</div>`, { tab: 'book' });
+  <div class="grid3" id="grid">${CATS.map(c => { const k = c.recs.filter(r => rd.includes(r.n)).length; return `<a class="cat" href="#/cat/${c.id}" style="--cd:${c.d};background:linear-gradient(135deg,${c.c},${c.d})"><div class="bg" style="background-image:url(th/cat-${c.id}.jpg)"></div><div class="em">${c.em}</div><h3>${esc(c.name.split(':')[0])}</h3><small>${k}/${c.recs.length}</small><div class="pg"><i style="width:${k / c.recs.length * 100}%"></i></div></a>`; }).join('')}
+  <a class="cat" href="#/fav" style="--cd:#74123f;background:linear-gradient(135deg,#ff7ab8,#74123f)"><div class="em">❤️</div><h3>המועדפים</h3><small>${S.get('fav', []).length}</small></a>
+  <a class="cat" href="#/solo" style="--cd:#17267a;background:linear-gradient(135deg,#6b8cff,#17267a)"><div class="em">⚡</div><h3>בחנו אותי</h3><small>חידון</small></a></div></div>`, { tab: 'book' });
   const q = $('#q');
-  const run = () => { const v = q.value.trim(); $('#grid').style.display = v ? 'none' : ''; $('#res').innerHTML = v ? (RECS.filter(r => (r.t + ' ' + r.sub + ' ' + r.st + ' ' + r.body).includes(v)).slice(0, 40).map(liRec).join('') || '<p class="s">לא נמצאו שיאים. נסו מילה אחרת.</p>') : ''; };
-  q.oninput = run;
+  q.oninput = () => { const v = q.value.trim(); $('#grid').style.display = v ? 'none' : ''; $('#res').innerHTML = v ? (RECS.filter(r => (r.t + ' ' + r.sub + ' ' + r.st + ' ' + r.body).includes(v)).slice(0, 40).map(liRec).join('') || '<p class="s">לא נמצאו שיאים. נסו מילה אחרת.</p>') : ''; };
+  $('#rnd').onclick = () => go('#/rec/' + RECS[Math.floor(Math.random() * RECS.length)].n);
 }
+
 function vCat(id) {
   const c = CATS.find(x => x.id == id); if (!c) return vBook();
   const seen = S.get('catsSeen', []); if (!seen.includes(c.id)) { seen.push(c.id); S.set('catsSeen', seen); checkAch(); }
   let f = 'all';
-  render(`<span class="tag">${c.em} קטגוריה ${c.id} מתוך ${CATS.length}</span><h2 class="t">${esc(c.name)}</h2><p class="s">${esc(c.intro)}</p>
+  render(`<div class="ban" style="background-image:linear-gradient(180deg,transparent 25%,${c.d}),url(th/cat-${c.id}.jpg)"><span class="tag">${c.em} קטגוריה ${c.id} מתוך ${CATS.length}</span><h2 class="t">${esc(c.name)}</h2></div><p class="s">${esc(c.intro)}</p>
   <div class="row" style="margin-bottom:12px"><a class="btn sm blue" href="#/solo/${c.id}">⚡ חידון על הקטגוריה</a></div>
   <div class="chips" id="ff"><button class="chip on" data-f="all">הכול</button><button class="chip" data-f="new">עוד לא קראתי</button><button class="chip" data-f="pic">עם תמונה</button></div>
   <div id="lst"></div>`, { tab: 'book', mood: [c.c, c.d, '#1e3a8a'] });
@@ -324,14 +342,14 @@ function vFav() {
 
 /* ---------- play hub ---------- */
 function vPlay() {
-  render(`<h2 class="t">🎮 המשחקים</h2><p class="s">שישה משחקים: לבד, בזוג או עם חברים.</p><div class="tiles stag">${gameTiles()}</div>
-   <div class="card" style="margin-top:14px"><b>🔗 אתגר בקישור</b><p class="s" style="margin:6px 0 0">בסוף טריוויה מהירה אפשר לשלוח קישור בוואטסאפ. מי שפותח אותו מקבל בדיוק את אותן שאלות, ורואה מי ניצח.</p></div>`, { tab: 'play' });
+  render(`<div class="fit"><div class="bh"><h2 class="t">🎮 המשחקים</h2><span>לבד, בזוג או עם חברים</span></div><div class="tiles">${gameTiles()}</div></div>`, { tab: 'play' });
 }
 
 /* ---------- shared question UI ---------- */
 function showQ(box, q, { secs = 0, suspense = false, onAnswer }) {
   const L = ['א', 'ב', 'ג', 'ד'];
-  box.innerHTML = `${secs ? '<div class="timer"><i></i></div>' : ''}<div class="q"><div class="k">${esc(q.k)}</div><h3>${esc(q.q)}</h3>${q.pic ? `<img class="qi" src="${q.pic}" alt="">` : ''}</div>
+  box.classList.remove('answered'); document.body.classList.remove('answered');
+  box.innerHTML = `${secs ? '<div class="timer"><i></i></div>' : ''}<div class="q"><div class="k">${esc(q.k)}</div><h3 class="${q.q.length > 60 ? 'long' : ''}">${esc(q.q)}</h3>${q.pic ? `<img class="qi" src="${q.pic}" alt="">` : ''}</div>
    <div class="opts">${q.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="l">${L[i]}</span><span>${esc(o)}</span></button>`).join('')}</div><div id="after"></div>`;
   const opts = $('.opts', box), t0 = Date.now(); let done = false, to = null;
   const finish = (i) => {
@@ -341,6 +359,7 @@ function showQ(box, q, { secs = 0, suspense = false, onAnswer }) {
     const reveal = () => {
       $$('.opt', box).forEach((b, k) => { b.classList.remove('sel'); if (k === q.a) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
       if (correct) { SFX.ok(); buzz([20, 40, 20]); } else { SFX.bad(); buzz(200); }
+      box.classList.add('answered'); document.body.classList.add('answered'); cleanup.push(() => document.body.classList.remove('answered'));
       $('#after', box).innerHTML = `<div class="expl"><b>${esc(q.r.t)}:</b> ${esc(q.r.st)}. ${esc(q.r.fact || '')}</div>`;
       onAnswer({ correct, left, i, el: $$('.opt', box)[q.a] });
     };
@@ -350,24 +369,25 @@ function showQ(box, q, { secs = 0, suspense = false, onAnswer }) {
   if (secs) { const bar = $('.timer i', box); requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `transform ${secs}s linear`; bar.style.transform = 'scaleX(0)'; })); to = later(() => finish(-1), secs * 1000); }
   return { opts, finish };
 }
-const catChips = (sel) => `<div class="chips" id="cc"><button class="chip ${!sel ? 'on' : ''}" data-c="0">🌟 הכול</button>${CATS.map(c => `<button class="chip ${sel == c.id ? 'on' : ''}" data-c="${c.id}">${c.em} ${esc(c.name.split(':')[0])}</button>`).join('')}</div>`;
+const catChips = (sel) => `<div class="chips x" id="cc"><button class="chip ${!sel ? 'on' : ''}" data-c="0">🌟 הכול</button>${CATS.map(c => `<button class="chip ${sel == c.id ? 'on' : ''}" data-c="${c.id}">${c.em} ${esc(c.name.split(':')[0])}</button>`).join('')}</div>`;
 function bindChips(id, cb) { $$('#' + id + ' .chip').forEach(b => b.onclick = () => { $$('#' + id + ' .chip').forEach(x => x.classList.remove('on')); b.classList.add('on'); cb(b.dataset); }); }
 
 /* ---------- solo ---------- */
-const QT = { all: ['holder', 'reverse', 'photo', 'stat'], pic: ['photo'], num: ['stat'], who: ['holder', 'reverse'] };
+const QT = { all: ['holder', 'reverse', 'photo', 'stat', 'fact', 'year', 'odd', 'big'], pic: ['photo'], num: ['stat', 'year', 'big'], who: ['holder', 'reverse'], brain: ['fact', 'odd', 'big', 'year'] };
 function vSolo(cat) {
   let c = +cat || 0, ty = 'all', n = CFG.n, secs = CFG.secs;
-  const ch = (id, arr, cur, key) => `<div class="chips" id="${id}">${arr.map(([v, l]) => `<button class="chip ${v === cur ? 'on' : ''}" data-${key}="${v}">${l}</button>`).join('')}</div>`;
-  render(`<h2 class="t">⚡ טריוויה מהירה</h2><p class="s">תשובה מהירה שווה יותר נקודות, ורצף תשובות נכונות נותן בונוס.</p>
-   <label class="lb">על מה משחקים?</label>${catChips(c)}
-   <label class="lb">סוג השאלות</label>${ch('ty', [['all', '🌟 הכול'], ['pic', '📷 תמונות'], ['num', '🔢 מספרים'], ['who', '🙋 מי ומה']], ty, 'v')}
-   <label class="lb">כמה שאלות?</label>${ch('nn', [[5, '5'], [10, '10'], [15, '15'], [20, '20']], n, 'v')}
-   <label class="lb">זמן לשאלה</label>${ch('ss', [[10, '10 שנ׳'], [15, '15 שנ׳'], [20, '20 שנ׳'], [0, 'בלי שעון']], secs, 'v')}
-   <button class="btn blue" id="go"><span class="e">🚀</span>יאללה, מתחילים</button>
-   <div class="kv" style="margin-top:18px"><span>השיא האישי שלך</span><b>${fmt(S.get('bestSolo', 0))}</b></div>`, { tab: 'play', mood: 'solo' });
+  const ch = (id, arr, cur) => `<div class="chips x" id="${id}">${arr.map(([v, l]) => `<button class="chip ${v === cur ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  render(`<div class="fit"><div class="bh"><h2 class="t">⚡ טריוויה מהירה</h2><span>שיא: ${fmt(S.get('bestSolo', 0))}</span></div>
+   <label class="lb">נושא</label>${catChips(c)}
+   <label class="lb">סוג השאלות</label>${ch('ty', [['all', '🌟 הכול'], ['pic', '📷 תמונות'], ['num', '🔢 מספרים'], ['who', '🙋 מי ומה'], ['brain', '🧠 עובדות והשוואות']], ty)}
+   <label class="lb">כמה שאלות?</label>${ch('nn', [[5, '5'], [10, '10'], [15, '15'], [20, '20']], n)}
+   <label class="lb">זמן לשאלה</label>${ch('ss', [[10, '10 שנ׳'], [15, '15 שנ׳'], [20, '20 שנ׳'], [0, 'בלי שעון']], secs)}
+   <span class="grow"></span><p class="s" style="margin:0">תשובה מהירה שווה יותר. ב-10 שאלות, 15 שניות והכול אפשר לאתגר חבר בקישור.</p>
+   <button class="btn blue" id="go"><span class="e">🚀</span>יאללה, מתחילים</button></div>`, { tab: 'play', mood: 'solo' });
   bindChips('cc', d => c = +d.c); bindChips('ty', d => ty = d.v); bindChips('nn', d => n = +d.v); bindChips('ss', d => secs = +d.v);
   $('#go').onclick = () => playSolo(newSeed(), c, null, { n, secs, ty });
 }
+
 function playSolo(seed, cat, rival, o = { n: 10, secs: 15, ty: 'all' }) {
   gameMood = 'solo';
   const std = o.n === 10 && o.secs === 15 && o.ty === 'all';
@@ -444,10 +464,11 @@ function vTF() {
     render(`<div class="hud"><span class="pill">⏱️ <b id="tl">60</b></span><span class="pill">✅ <b id="sc">0</b></span></div><div class="timer"><i id="tb" style="transition:transform 1s linear"></i></div>
      <div class="tfc" id="tfc"></div><div class="tfb"><button class="btn green" id="yes">✅<span>נכון</span></button><button class="btn pink" id="no">❌<span>לא נכון</span></button></div>`, { game: true });
     const card = $('#tfc');
-    const nextQ = () => { const r = pool[pi++ % pool.length], tr = Math.random() < .5; cur = { r, tr, v: tr ? r.st : statOpts(r, Math.random)[0] }; card.className = 'tfc'; void card.offsetWidth; card.className = 'tfc in'; card.innerHTML = `<span class="tag">${r.cat.em} ${esc(r.cat.name)}</span><h3>${esc(r.t)}</h3><div class="v">${esc(cur.v)}</div><div class="tr"></div>`; lock = false; };
+    const nextQ = () => { const r = pool[pi++ % pool.length], tr = Math.random() < .5; cur = { r, tr, v: tr ? r.st : statOpts(r, Math.random)[0], lab: 'השיא', truth: r.st };
+      if (Math.random() < .4 && !NOHOLD.has(r.n)) { const o = shuffle(r.cat.recs.filter(x => x.n !== r.n && !NOHOLD.has(x.n) && holder(x) !== holder(r)))[0]; if (o) cur = { r, tr, v: tr ? holder(r) : holder(o), lab: 'מחזיק השיא', truth: holder(r) }; } card.className = 'tfc'; void card.offsetWidth; card.className = 'tfc in'; card.innerHTML = `<span class="tag">${r.cat.em} ${esc(r.cat.name)}</span><h3>${esc(r.t)}</h3><small style="color:var(--mut)">${cur.lab}:</small><div class="v ${cur.v.length > 16 ? 'sm' : ''}">${esc(cur.v)}</div><div class="tr"></div>`; lock = false; };
     const ans = a => { if (lock || left <= 0) return; lock = true; const ok = a === cur.tr;
       if (ok) { score++; $('#sc').textContent = score; card.classList.add('ok'); SFX.ok(); buzz(15); later(nextQ, 320); }
-      else { left = Math.max(0, left - 3); card.classList.add('bad'); $('.tr', card).textContent = cur.tr ? 'דווקא נכון!' : 'האמת: ' + cur.r.st; SFX.bad(); buzz(150); later(nextQ, 1100); } };
+      else { left = Math.max(0, left - 3); card.classList.add('bad'); $('.tr', card).textContent = cur.tr ? 'דווקא נכון!' : 'האמת: ' + cur.truth; SFX.bad(); buzz(150); later(nextQ, 1100); } };
     $('#yes').onclick = () => ans(true); $('#no').onclick = () => ans(false);
     const iv = setInterval(() => { left--; if ($('#tl')) { $('#tl').textContent = Math.max(0, left); $('#tb').style.transform = `scaleX(${Math.max(0, left) / 60})`; } if (left <= 0) { clearInterval(iv); end(); } }, 1000); cleanup.push(() => clearInterval(iv));
     const end = () => { const best = S.max('bestTF', score); S.inc('games'); addXP(15 + score * 5);
@@ -460,32 +481,34 @@ function vTF() {
 
 /* ---------- memory ---------- */
 function vMem() {
-  let pairs = 6, two = false;
-  render(`<h2 class="t">🧩 זיכרון</h2><p class="s">הפכו שני קלפים ומצאו זוגות של אותה תמונה. כל זוג חושף את השיא שמאחוריו.</p>
-   <label class="lb">גודל הלוח</label><div class="chips" id="sz"><button class="chip on" data-p="6">קל · 12 קלפים</button><button class="chip" data-p="8">בינוני · 16</button><button class="chip" data-p="10">קשה · 20</button></div>
-   <label class="lb">מי משחק?</label><div class="chips" id="pl"><button class="chip on" data-t="0">🧍 לבד</button><button class="chip" data-t="1">👫 שניים, בתורות</button></div>
-   <button class="btn purple" id="go"><span class="e">🧩</span>מתחילים</button>
-   <div class="kv" style="margin-top:18px"><span>הכי מעט מהלכים (קל / בינוני / קשה)</span><b>${[6, 8, 10].map(p => S.get('mem' + p, 0) || '–').join(' / ')}</b></div>`, { tab: 'play', mood: 'mem' });
-  bindChips('sz', d => pairs = +d.p); bindChips('pl', d => two = d.t === '1');
-  $('#go').onclick = () => playMem(pairs, two);
+  let pairs = 6, two = false, txt = false;
+  render(`<div class="fit"><div class="bh"><h2 class="t">🧩 זיכרון</h2><span>כל זוג חושף שיא</span></div>
+   <label class="lb">גודל הלוח</label><div class="chips x" id="sz"><button class="chip on" data-p="6">קל · 12</button><button class="chip" data-p="8">בינוני · 16</button><button class="chip" data-p="10">קשה · 20</button></div>
+   <label class="lb">מה מתאימים?</label><div class="chips x" id="md"><button class="chip on" data-t="0">🖼️ תמונה לתמונה</button><button class="chip" data-t="1">🔤 תמונה לשם השיא</button></div>
+   <label class="lb">מי משחק?</label><div class="chips x" id="pl"><button class="chip on" data-t="0">🧍 לבד</button><button class="chip" data-t="1">👫 שניים, בתורות</button></div>
+   <div class="kv"><span>הכי מעט מהלכים (קל / בינוני / קשה)</span><b>${[6, 8, 10].map(p => S.get('mem' + p, 0) || '–').join(' / ')}</b></div>
+   <span class="grow"></span><button class="btn purple" id="go"><span class="e">🧩</span>מתחילים</button></div>`, { tab: 'play', mood: 'mem' });
+  bindChips('sz', d => pairs = +d.p); bindChips('pl', d => two = d.t === '1'); bindChips('md', d => txt = d.t === '1');
+  $('#go').onclick = () => playMem(pairs, two, txt);
 }
-function playMem(pairs, two) {
-  gameMood = 'mem'; const pick = shuffle(RECS.filter(r => r.img)).slice(0, pairs), cards = shuffle([...pick, ...pick]);
+
+function playMem(pairs, two, txt) {
+  gameMood = 'mem'; const pick = shuffle(RECS.filter(r => r.img)).slice(0, pairs), cards = shuffle([...pick.map(r => ({ r, x: 0 })), ...pick.map(r => ({ r, x: txt ? 1 : 0 }))]);
   let open = [], lock = false, moves = 0, found = 0, turn = 0; const sc = [0, 0], nm = S.get('duelNames', []), P = [nm[0] || 'שחקן 1', nm[1] || 'שחקן 2'];
   const hud = () => two ? `<div class="pl">${P.map((p, k) => `<div class="${k === turn ? 'on' : ''}">${AV[k]} ${esc(p)}<b>${sc[k]}</b></div>`).join('')}</div>` : `<div class="hud"><span class="pill">מהלכים <b>${moves}</b></span><span class="pill">זוגות <b>${found}/${pairs}</b></span></div>`;
-  render(`<div id="mh">${hud()}</div><div class="mg">${cards.map((r, k) => `<button class="mc" data-k="${k}"><div class="bk">🏆</div><div class="fr" style="background-image:url(${img(r)})"></div></button>`).join('')}</div><div id="mi" class="expl" style="display:none"></div>`, { game: true });
+  render(`<div id="mh">${hud()}</div><div class="mg">${cards.map((r, k) => `<button class="mc" data-k="${k}"><div class="bk">🏆</div>${r.x ? `<div class="fr tx">${esc(r.r.t)}</div>` : `<div class="fr" style="background-image:url(${img(r.r)})"></div>`}</button>`).join('')}</div><div id="mi" class="expl" style="display:none"></div>`, { game: true });
   $$('.mc').forEach(b => b.onclick = () => {
     const k = +b.dataset.k; if (lock || b.classList.contains('on') || b.classList.contains('done')) return;
     b.classList.add('on'); SFX.tap(); open.push(k); if (open.length < 2) return;
     moves++; lock = true; const [a, c] = open, els = [$$('.mc')[a], $$('.mc')[c]];
-    if (cards[a] === cards[c]) { later(() => { els.forEach(e => { e.classList.remove('on'); e.classList.add('done'); }); found++; sc[turn]++; SFX.ok(); buzz([15, 30, 15]); const r = cards[a], mi = $('#mi'); mi.style.display = ''; mi.innerHTML = `<b>${esc(r.t)}:</b> ${esc(r.st)}`; open = []; lock = false; $('#mh').innerHTML = hud(); if (found === pairs) later(end, 900); }, 450); }
+    if (cards[a].r === cards[c].r) { later(() => { els.forEach(e => { e.classList.remove('on'); e.classList.add('done'); }); found++; sc[turn]++; SFX.ok(); buzz([15, 30, 15]); const r = cards[a].r, mi = $('#mi'); mi.style.display = ''; mi.innerHTML = `<b>${esc(r.t)}:</b> ${esc(r.st)}`; open = []; lock = false; $('#mh').innerHTML = hud(); if (found === pairs) later(end, 900); }, 450); }
     else later(() => { els.forEach(e => e.classList.remove('on')); open = []; lock = false; if (two) turn = 1 - turn; $('#mh').innerHTML = hud(); }, 950);
   });
   const end = () => { S.inc('games'); S.inc('memWins'); addXP(25); let head, sub, best = false;
     if (two) { head = sc[0] === sc[1] ? 'תיקו!' : esc(P[sc[0] > sc[1] ? 0 : 1]) + ' ניצח/ה!'; sub = `${esc(P[0])} ${sc[0]} · ${esc(P[1])} ${sc[1]}`; }
     else { const b = S.get('mem' + pairs, 0); if (!b || moves < b) { S.set('mem' + pairs, moves); best = true; } head = 'כל הזוגות נמצאו!'; sub = `${moves} מהלכים${best ? ' · שיא אישי חדש! 🎉' : ''}`; }
     render(`<div class="res"><div class="trophy"><div class="coin"><div>🧩</div><div>🏆</div></div></div><h2>${head}</h2><p style="font-size:18px">${sub}</p><div class="col"><button class="btn purple" id="re"><span class="e">🔁</span>שוב</button><a class="btn ghost" href="#/play">🎮 לכל המשחקים</a></div></div>`, { game: true });
-    confetti(); SFX.win(); $('#re').onclick = () => playMem(pairs, two); };
+    confetti(); SFX.win(); $('#re').onclick = () => playMem(pairs, two, txt); };
 }
 
 /* ---------- duel ---------- */
@@ -493,19 +516,19 @@ const AV = ['🦁', '🦊', '🐼', '🦄'];
 function vDuel() {
   let n = S.get('duelN', 2), rounds = 5, cat = 0; const names = S.get('duelNames', ['', '', '', '']);
   const draw = () => {
-    render(`<h2 class="t">⚔️ דו-קרב נגד חברים</h2><p class="s">כל אחד עונה בתורו על שאלה משלו, ומעבירים את הטלפון. מי שצובר הכי הרבה נקודות מנצח.</p>
-     <label class="lb">כמה שחקנים?</label><div class="chips" id="np">${[2, 3, 4].map(k => `<button class="chip ${k === n ? 'on' : ''}" data-n="${k}">${k} שחקנים</button>`).join('')}</div>
-     <label class="lb">שמות</label><div class="col" style="gap:8px">${Array.from({ length: n }, (_, k) => `<input class="inp nm" maxlength="12" placeholder="${AV[k]} שחקן ${k + 1}" value="${esc(names[k] || '')}">`).join('')}</div>
-     <label class="lb">כמה סיבובים?</label><div class="chips" id="rd">${[3, 5, 8].map(k => `<button class="chip ${k === rounds ? 'on' : ''}" data-r="${k}">${k} סיבובים</button>`).join('')}</div>
+    render(`<div class="fit"><div class="bh"><h2 class="t">⚔️ דו-קרב</h2><span>מעבירים את הטלפון מיד ליד</span></div>
+     <label class="lb">כמה שחקנים?</label><div class="chips x" id="np">${[2, 3, 4].map(k => `<button class="chip ${k === n ? 'on' : ''}" data-n="${k}">${k} שחקנים</button>`).join('')}</div>
+     <label class="lb">שמות</label><div class="names">${Array.from({ length: n }, (_, k) => `<input class="inp nm" maxlength="12" placeholder="${AV[k]} שחקן ${k + 1}" value="${esc(names[k] || '')}">`).join('')}</div>
+     <label class="lb">כמה סיבובים?</label><div class="chips x" id="rd">${[3, 5, 8, 12].map(k => `<button class="chip ${k === rounds ? 'on' : ''}" data-r="${k}">${k} סיבובים</button>`).join('')}</div>
      <label class="lb">נושא</label>${catChips(cat)}
-     <button class="btn pink" id="go"><span class="e">⚔️</span>לקרב!</button>
-     <div class="kv" style="margin-top:16px"><span>משחקי דו-קרב ששוחקו</span><b>${S.get('duels', 0)}</b></div>`, { tab: 'play', mood: 'duel' });
+     <span class="grow"></span><button class="btn pink" id="go"><span class="e">⚔️</span>לקרב!</button></div>`, { tab: 'play', mood: 'duel' });
     const save = () => $$('.nm').forEach((x, k) => names[k] = x.value.trim());
     bindChips('np', d => { save(); n = +d.n; draw(); }); bindChips('rd', d => rounds = +d.r); bindChips('cc', d => cat = +d.c);
     $('#go').onclick = () => { save(); S.set('duelNames', names); S.set('duelN', n); playDuel(Array.from({ length: n }, (_, k) => ({ name: names[k] || 'שחקן ' + (k + 1), av: AV[k], score: 0, right: 0 })), rounds, cat); };
   };
   draw();
 }
+
 function playDuel(P, rounds, cat) {
   gameMood = 'duel';
   const need = rounds * P.length; let qs = buildQuiz(need, { cat }); if (qs.length < need) qs = qs.concat(buildQuiz(need - qs.length, { cat: 0, skip: new Set(qs.map(q => q.r.n)) }));
@@ -547,9 +570,10 @@ function ladder(cur) { modal(`<h3>סולם הפרסים</h3><div class="lad">${L
 function playMillion() {
   gameMood = 'million';
   const skip = new Set(), main = RECS.filter(r => r.cat.id !== 13);
-  const qs = [...buildQuiz(5, { pool: main, types: ['holder', 'photo'], skip }), ...buildQuiz(5, { pool: main, types: ['reverse', 'photo', 'holder'], skip }), ...buildQuiz(5, { types: ['stat'], skip })];
+  const T1 = ['holder', 'photo', 'odd'], T2 = ['reverse', 'photo', 'fact', 'holder', 'year'], T3 = ['stat', 'big', 'year', 'fact'];
+  const qs = [...buildQuiz(5, { pool: main, types: T1, skip }), ...buildQuiz(5, { pool: main, types: T2, skip }), ...buildQuiz(5, { types: T3, skip })];
   let lv = 0; const used = { f: false, a: false, p: false, w: false };
-  const spare = [buildQuiz(1, { pool: main, types: ['holder', 'photo'], skip })[0], buildQuiz(1, { pool: main, types: ['reverse', 'holder'], skip })[0], buildQuiz(1, { types: ['stat'], skip })[0]]; let ctl = null, busy = false;
+  const spare = [buildQuiz(1, { pool: main, types: T1, skip })[0], buildQuiz(1, { pool: main, types: T2, skip })[0], buildQuiz(1, { types: T3, skip })[0]]; let ctl = null, busy = false;
   const safe = () => lv >= 10 ? LAD[9] : lv >= 5 ? LAD[4] : 0;
   const draw = () => {
     busy = false;
@@ -592,32 +616,37 @@ function playMillion() {
 
 /* ---------- me + settings ---------- */
 function vMe() {
-  const have = S.get('ach', []), x = xpInfo();
-  render(`<h2 class="t">🏆 ההישגים שלי</h2>${lvlCard()}
-   <div class="sgrid" style="margin-top:12px"><div><b>${fmt(S.get('bestMil', 0))}</b>שיא במיליון</div><div><b>${fmt(S.get('bestSolo', 0))}</b>שיא בטריוויה</div><div><b>${S.get('bestTF', 0)}</b>שיא בנכון או לא</div>
-   <div><b>${S.get('dBest', 0)}</b>רצף יומי ארוך</div><div><b>${S.get('read', []).length}</b>שיאים נקראו</div><div><b>${S.get('games', 0)}</b>משחקים</div></div>
-   <div class="sec">🏅 תגי הישג · ${have.length}/${ACH.length}</div>
-   <div class="achs stag">${ACH.map(a => `<div class="ach ${have.includes(a[0]) ? '' : 'off'}"><i>${a[1]}</i><b>${a[2]}</b>${a[3]}</div>`).join('')}</div>
-   <div class="col" style="margin-top:16px"><a class="btn pink" href="#/fav"><span class="e">❤️</span>המועדפים שלי (${S.get('fav', []).length})</a><button class="btn ghost" id="sh">📤 שתפו את האתר</button></div>`, { tab: 'me' });
+  const have = S.get('ach', []);
+  render(`<div class="fit"><div class="bh"><h2 class="t">🏆 ההישגים שלי</h2><span>${have.length}/${ACH.length} תגים</span></div>${lvlCard()}
+   <div class="sgrid"><div><b>${fmt(S.get('bestMil', 0))}</b>שיא במיליון</div><div><b>${fmt(S.get('bestSolo', 0))}</b>שיא בטריוויה</div><div><b>${S.get('bestTF', 0)}</b>נכון או לא</div>
+   <div><b>${S.get('dBest', 0)}</b>רצף יומי</div><div><b>${S.get('read', []).length}</b>שיאים נקראו</div><div><b>${S.get('games', 0)}</b>משחקים</div></div>
+   <div class="sec">🏅 תגי הישג <small>הקישו על תג</small></div>
+   <div class="achs">${ACH.map((a, i) => `<button class="ach ${have.includes(a[0]) ? '' : 'off'}" data-i="${i}"><i>${a[1]}</i></button>`).join('')}</div>
+   <div class="card" id="ai" style="padding:9px 12px;font-size:13.5px;min-height:42px;text-align:center">הקישו על תג כדי לראות איך משיגים אותו</div>
+   <span class="grow"></span><div class="row"><a class="btn sm pink" href="#/fav">❤️ מועדפים (${S.get('fav', []).length})</a><button class="btn sm ghost" id="sh">📤 שיתוף האתר</button></div></div>`, { tab: 'me' });
+  $$('.ach').forEach(b => b.onclick = () => { const a = ACH[+b.dataset.i]; $('#ai').innerHTML = `${a[1]} <b>${a[2]}</b> · ${a[3]} ${have.includes(a[0]) ? '✅' : '🔒'}`; SFX.tap(); });
   $('#sh').onclick = () => share('ספר השיאים הגדול: טריוויה, דו-קרב ומשחק המיליון', baseUrl()); checkAch();
 }
 function vSet() {
   const tg = (k, l, on) => `<div class="tg"><span>${l}</span><button data-k="${k}" class="${on ? 'on' : ''}" aria-label="${l}"></button></div>`;
-  render(`<h2 class="t">⚙️ הגדרות</h2>
-   <div class="sec">🎨 ערכת עיצוב</div><div class="sw">${Object.entries(THEMES).map(([k, t]) => `<button data-th="${k}" class="${CFG.theme === k ? 'on' : ''}" style="background:radial-gradient(circle at 30% 30%,${t.c[0]},transparent 60%),radial-gradient(circle at 75% 70%,${t.c[1]},transparent 60%),${t.bg}">${t.n}</button>`).join('')}</div>
-   <div class="sec">🔧 כללי</div><div class="card">${tg('snd', '🔊 צלילים', !muted)}${tg('vib', '📳 רטט', CFG.vib)}${tg('big', '🔠 טקסט גדול', CFG.big)}</div>
-   <div class="sec">⚡ ברירות מחדל לטריוויה</div>
-   <label class="lb">זמן לשאלה</label><div class="chips" id="ss">${[[10, '10 שנ׳'], [15, '15 שנ׳'], [20, '20 שנ׳'], [0, 'בלי שעון']].map(([v, l]) => `<button class="chip ${CFG.secs === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
-   <label class="lb">מספר שאלות</label><div class="chips" id="nn">${[5, 10, 15, 20].map(v => `<button class="chip ${CFG.n === v ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')}</div>
-   <button class="btn ghost" id="rs" style="margin-top:8px">🗑️ איפוס כל ההישגים</button>
-   <div class="note"><b>על האתר.</b> זהו פרויקט אישי, בהשראת שיאי עולם מתועדים. הוא אינו אתר רשמי של Guinness World Records ואינו קשור אליהם. שיאים משתנים, והנתונים נכונים לדצמבר 2026. לפני שמצטטים שיא, כדאי לבדוק אותו ב-<a href="https://www.guinnessworldrecords.com" target="_blank" rel="noopener">אתר הרשמי</a>.<br><br><b>תמונות.</b> באתר מוצגות רק תמונות ברישיון חופשי (Creative Commons או נחלת הכלל), רובן מוויקימדיה קומונס. הקרדיט והקישור למקור מופיעים מתחת לכל תמונה בעמוד השיא.<br><br><b>פרטיות.</b> ההישגים וההגדרות נשמרים רק במכשיר הזה.</div>`, { tab: 'set' });
+  render(`<div class="fit"><div class="bh"><h2 class="t">⚙️ הגדרות</h2></div>
+   <label class="lb">🎨 ערכת עיצוב</label><div class="sw">${Object.entries(THEMES).map(([k, t]) => `<button data-th="${k}" class="${CFG.theme === k ? 'on' : ''}" style="background:radial-gradient(circle at 30% 30%,${t.c[0]},transparent 60%),radial-gradient(circle at 75% 70%,${t.c[1]},transparent 60%),${t.bg}">${t.n}</button>`).join('')}</div>
+   <div class="card" style="padding:2px 12px">${tg('snd', '🔊 צלילים', !muted)}${tg('vib', '📳 רטט', CFG.vib)}${tg('big', '🔠 טקסט גדול', CFG.big)}</div>
+   <label class="lb">⏱️ זמן לשאלה בטריוויה ובדו-קרב</label><div class="chips x" id="ss">${[[10, '10 שנ׳'], [15, '15 שנ׳'], [20, '20 שנ׳'], [0, 'בלי שעון']].map(([v, l]) => `<button class="chip ${CFG.secs === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
+   <label class="lb">❓ מספר שאלות בטריוויה</label><div class="chips x" id="nn">${[5, 10, 15, 20].map(v => `<button class="chip ${CFG.n === v ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')}</div>
+   <span class="grow"></span><div class="row"><button class="btn sm ghost" id="ab">ℹ️ על האתר</button><button class="btn sm ghost" id="rs">🗑️ איפוס</button></div></div>`, { tab: 'set' });
   const save = () => { S.set('cfg', CFG); applyCfg(); setMood('base'); };
   $$('.sw button').forEach(b => b.onclick = () => { CFG.theme = b.dataset.th; save(); $$('.sw button').forEach(x => x.classList.toggle('on', x === b)); SFX.life(); });
   $$('.tg button').forEach(b => b.onclick = () => { const k = b.dataset.k, on = !b.classList.contains('on'); b.classList.toggle('on', on); if (k === 'snd') { muted = !on; S.set('mute', muted); snd.textContent = muted ? '🔇' : '🔊'; } else { CFG[k] = on; save(); } SFX.tap(); buzz(20); });
   bindChips('ss', d => { CFG.secs = +d.v; save(); }); bindChips('nn', d => { CFG.n = +d.v; save(); });
+  $('#ab').onclick = () => modal(`<h3>על האתר</h3><p style="font-size:13.5px;text-align:right">פרויקט אישי, בהשראת שיאי עולם מתועדים. אינו אתר רשמי של Guinness World Records ואינו קשור אליהם. הנתונים נכונים לדצמבר 2026, ושיאים משתנים: לפני שמצטטים שיא כדאי לבדוק אותו ב-<a href="https://www.guinnessworldrecords.com" target="_blank" rel="noopener" style="text-decoration:underline">אתר הרשמי</a>.<br><br>התמונות ברישיון חופשי (Creative Commons או נחלת הכלל), והקרדיט מופיע מתחת לכל תמונה. ההישגים וההגדרות נשמרים רק במכשיר הזה.</p><div class="row"><a class="btn sm ghost" href="#/cred" data-close>📷 קרדיטים לתמונות</a><button class="btn sm" data-close>סגור</button></div>`);
   $('#rs').onclick = () => { const m = modal(`<h3>לאפס הכול?</h3><p>כל ההישגים, הרמה והמועדפים במכשיר הזה יימחקו.</p><div class="row"><button class="btn sm ghost" data-close>ביטול</button><button class="btn sm" id="y">איפוס</button></div>`); $('#y', m).onclick = () => { try { Object.keys(localStorage).filter(k => k.startsWith('sh_') && k !== 'sh_cfg' && k !== 'sh_mute').forEach(k => localStorage.removeItem(k)); } catch (e) {} m.remove(); vSet(); toast('ההישגים אופסו'); }; };
 }
 
+function vCred() {
+  const nm = { cat: 'שער קטגוריה', game: 'משחק', hero: 'דף הבית', bg: 'רקע', win: 'מסך ניצחון', lose: 'מסך סיום' };
+  render(`<h2 class="t">📷 קרדיטים לתמונות</h2><p class="s">תמונות הנושא באתר, כולן ברישיון חופשי. הקרדיט לתמונות השיאים מופיע בעמוד של כל שיא.</p>${Object.entries(window.TH || {}).map(([k, v]) => `<a class="li" href="${esc(v.lk)}" target="_blank" rel="noopener"><div class="th" style="background-image:url(th/${k}.jpg)"></div><div class="tt"><b>${nm[k.split('-')[0]] || k} <small style="color:var(--mut);font-weight:400">${k}</small></b><span style="direction:ltr;display:block;text-align:right;font-size:12px">${esc(v.cr)}</span></div><em>‹</em></a>`).join('')}`, { tab: 'set' });
+}
 window.__t = { CFG, S, buildQuiz, makeQ, statOpts, RECS, rng };
 route();
 })();

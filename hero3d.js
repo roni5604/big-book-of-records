@@ -4,10 +4,10 @@ window.hero3d = function (el, imgs) {
   if (!el || el.querySelector('canvas')) return;
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return; }
-  const W = el.clientWidth || 360, H = 230;
+  const W = el.clientWidth || 360, H = Math.max(110, el.clientHeight || 200);
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(W, H);
   const cv = renderer.domElement; cv.style.position = 'relative'; cv.style.zIndex = 2; cv.style.touchAction = 'pan-y'; cv.style.maxWidth = '100%';
-  el.style.height = H + 'px'; el.querySelectorAll('.cube,.ringo').forEach(x => x.remove()); el.appendChild(cv);
+  el.querySelectorAll('.cube,.ringo').forEach(x => x.remove()); el.appendChild(cv);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, W / H, .1, 50); cam.position.set(0, 1.5, 7.4); cam.lookAt(0, .15, 0);
   scene.add(new THREE.AmbientLight(0xffffff, 1.1));
   const l1 = new THREE.PointLight(0xfff1c0, 60); l1.position.set(3, 4, 5); scene.add(l1);
